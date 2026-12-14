@@ -26,16 +26,20 @@ beforeAll(() => {
 }, 180000);
 
 describe('production build output', () => {
-  it('lists the published post and excludes the draft', () => {
+  it('lists the published posts and excludes the draft', () => {
     const html = read('posts/index.html');
-    expect(html).toContain('Setting up the blog');
+    expect(html).toContain('A smart-home hub on three ESP32 chips, UART between them');
+    expect(html).toContain('Three chips, and the ideas I dropped first');
     expect(html).not.toContain('Hello, world');
   });
 
   it('emits full-content RSS, newest first, without the draft', () => {
     const xml = read('rss.xml');
     expect(xml).toContain('<content:encoded>');
-    expect(xml).toContain('Setting up the blog');
+    const newerIdx = xml.indexOf('Three chips, and the ideas I dropped first');
+    const olderIdx = xml.indexOf('A smart-home hub on three ESP32 chips, UART between them');
+    expect(newerIdx).toBeGreaterThan(-1);
+    expect(olderIdx).toBeGreaterThan(newerIdx);
     expect(xml).not.toContain('Hello, world');
   });
 
