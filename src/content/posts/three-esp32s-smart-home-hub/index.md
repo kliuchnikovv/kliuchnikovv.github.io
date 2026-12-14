@@ -1,22 +1,35 @@
 ---
-title: Why I built my own smart home
+title: A smart-home hub on three ESP32 chips, UART between them
 description: Four smart-home ecosystems that won't talk to each other, and why I swapped a Raspberry Pi running Home Assistant for three ESP32 chips in one box.
 pubDate: 2026-11-18
 tags: [esp32, smart-home, cpp]
 project: keystone
 ---
 
-*"Building a smart home from scratch"*
+> **tl;dr:** Three ESP32s in one box replace a Raspberry Pi 5 running Home
+> Assistant. An ESP32-S3 brain (~€6) owns the home's logic; two ESP32-C6 radios
+> (€7–8 each) handle Zigbee and Matter over Thread respectively. They talk over
+> UART with a small binary protocol. €20–25 of silicon total, logic core
+> testable on a laptop, Apple Home as the family-facing UI via Matter Bridge.
+> First of eight posts breaking the project apart.
 
-## Where it started: four ecosystems, four islands
+I replaced a Raspberry Pi 5 running Home Assistant with three ESP32 chips in one
+box: an ESP32-S3 brain at around €6, and two ESP32-C6 radios — one Zigbee, one
+Matter over Thread — at €7–8 each. About €20–25 of silicon total.
 
-I had two hubs at home — an IKEA Dirigera and an Apple HomePod — and each works
-beautifully inside its own ecosystem. The problem is the wall between them. You
-can't add an IKEA plug directly to Apple Home. A Matter device won't pair in the
-IKEA app. The HomePod can't see half of what Dirigera sees, and vice versa. And
-then there's an air conditioner on Tuya, with its own app.
+The Pi 5 with 4 GB of RAM now runs €130–140. A memory shortage has pushed prices
+up, and the cheap single-board computer the Raspberry Pi was meant to be no
+longer exists at this tier. What ran on it was a Python application that, for my
+needs, would have been perfectly happy on far weaker hardware.
 
-Four islands, and each one does exactly what its vendor allows.
+The reason the Pi was there in the first place is that I had four smart-home
+ecosystems that won't talk to each other: an IKEA Dirigera, an Apple HomePod, a
+Tuya AC, and a handful of Matter devices. Each works beautifully inside its own
+ecosystem. Between them: walls. You can't add an IKEA plug directly to Apple
+Home. A Matter device won't pair in the IKEA app. The HomePod can't see half of
+what Dirigera sees, and vice versa.
+
+Four islands, each doing exactly what its vendor allows.
 
 <figure class="diagram" role="img" aria-label="Home Assistant connected to four otherwise-separate ecosystems: IKEA Dirigera, Apple HomePod, a Tuya air conditioner, and Matter devices." style="margin:30px 0">
 <svg viewBox="0 0 720 262" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block">
@@ -194,7 +207,17 @@ already uses.
 And for that, it turns out, you don't need a full computer at €130–140. All of
 Keystone fits in three ESP32 modules: a brain on an ESP32-S3 at around €6, and
 two ESP32-C6 radio chips at €7–8 each. About €20–25 for all the hardware. Five
-or six times cheaper than a single Raspberry Pi, and with far lower power draw.
+or six times cheaper than a single Raspberry Pi.
+
+To pre-empt the obvious pushback: a Raspberry Pi Zero 2 W is about €18 and will
+happily run Home Assistant Core. But a Zero 2 W has no Zigbee radio and no
+Thread, so you also need a Zigbee USB dongle (~€20) and either a Thread Border
+Router or a second dongle (~€20–30). You end up around €55–70 with three
+devices, two USB extensions, and firmware to maintain across all of them.
+Keystone's €20–25 BOM is a single soldered board with no USB stack to babysit,
+and the logic core doesn't run Python. The Pi 5 comparison in this post is about
+what I actually replaced, not the cheapest possible HA setup — but the Zero 2 W
+path isn't the cheap win people reach for either.
 
 ![Three ESP32 modules — an ESP32-S3 brain and two ESP32-C6 radios — laid out on a cutting mat](./future-hub.jpg)
 *The future smart-home hub: three ESP32 chips, about €20–25 for all the hardware.*
@@ -217,18 +240,28 @@ The list of requirements turned out quite short:
 2. **One box.** The hub plugs straight into the wall. No separate Zigbee USB
    dongles, no Raspberry Pi. Just a small device.
 3. **Apple Home for the family, my own app for me.** The household controls
-   devices through the familiar Apple Home — Matter is an open standard, no need
-   to breed yet another app. I, meanwhile, want my own app for setup and control.
+   devices through the familiar Apple Home. Matter is an open standard on paper,
+   with the usual sharp edges in practice — Thread Border Router dependencies,
+   cross-vendor fabric sharing, commissioning quirks — but it's close enough that
+   I don't have to breed yet another app for the family. I, meanwhile, want my
+   own app for setup and control.
    And if I can make it simple enough, the whole family can use that too.
+
+## Why not ESPHome or Zigbee2MQTT?
+
+ESPHome is excellent at taking an ESP32 and exposing its sensors and outputs to
+Home Assistant, but it assumes Home Assistant stays as the brain. Keystone's
+point is to delete that brain. Zigbee2MQTT is closer — a Zigbee coordinator on
+an ESP32 or a dongle, talking MQTT upstream — but it's still a protocol bridge
+that needs something running the rules, timers, and scenes. Neither one puts the
+home's logic on the ESP32 itself, and neither one presents the result to Apple
+Home over Matter without the Pi coming back into the picture. The custom logic
+core is what makes the Pi optional.
 
 ## Architecture: a brain plus radios
 
 The bet is on simple, cheap hardware. The ESP32 is a microcontroller costing a
 few euros — and, as it turns out, quite enough for a smart home.
-
-We once sent a person into space with 4 KB of memory; holding 4 GB just to
-switch lamps on and off feels extravagant today. Especially when a few
-microcontrollers will do.
 
 The core idea is to separate the home's logic from the radio. One chip thinks;
 the rest only move data:
@@ -315,6 +348,16 @@ that let one radio serve both, but I chose not to complicate the architecture an
 to keep them separate. Each protocol gets its own chip and doesn't get in the
 other's way. Memory tells a similar story: full Matter and Zigbee stacks together
 with the home's logic are too much for a small controller.
+
+The ESP32-C6 can technically run Zigbee and Thread concurrently on its single
+802.15.4 radio — Espressif, SiLabs, and Nordic have been pushing that path for a
+couple of years. I looked at the concurrent path and stepped off it early. The
+two stacks have to share one channel schedule, so heavy Matter commissioning
+traffic competes with Zigbee for airtime, and when something hangs it isn't
+obvious which stack owns the hang. An extra €7 ESP32-C6 removes the question
+entirely, keeps each firmware image small enough to iterate on quickly, and
+means losing one radio chip doesn't take down the other protocol. BOM goes from
+one radio to two; everything downstream gets simpler.
 
 So you end up with three chips: one for logic, two for radio. But that split
 brings several extra advantages.
