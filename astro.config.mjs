@@ -9,6 +9,10 @@ import remarkMermaid from './src/plugins/remark-mermaid.mjs';
 export default defineConfig({
   site: 'https://kliuchnikovv.github.io',
   integrations: [mdx(), sitemap()],
+  // Keep the first post's original URL working after the slug rename.
+  redirects: {
+    '/posts/why-i-built-my-smart-home': '/posts/three-esp32s-smart-home-hub/',
+  },
   // Default (sharp) image service: optimizes imported assets to AVIF/WebP.
   markdown: {
     // Dual-theme Shiki: emits CSS vars for both; dark applies under [data-theme="dark"].

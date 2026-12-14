@@ -8,7 +8,7 @@ project: keystone
 
 *"How I chose the hardware — and the designs I threw away"*
 
-The [first article](/posts/why-i-built-my-smart-home/) ended with a clean
+The [first article](/posts/three-esp32s-smart-home-hub/) ended with a clean
 picture: three ESP32 chips in one small box, about €20–25 of hardware, a brain
 that thinks and two radios that only move data. It looks obvious in hindsight.
 
